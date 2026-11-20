@@ -135,7 +135,7 @@ module Async
 							# chunk.clear unless chunk.frozen?
 							# GC.start
 						end
-					rescue Async::Cancel, StandardError => error
+					rescue Async::Stop, StandardError => error
 						raise
 					ensure
 						# Ensure the body we are reading from is fully closed:

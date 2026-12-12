@@ -39,7 +39,6 @@ module Async
 						
 						super
 					rescue => error
-						# We only rescue `StandardError`, consistent with the rest of the codebase. A read interrupted by a non-standard exception (e.g. `Async::Stop`) does not close the body: the server's own reads are protected by `defer_stop`, and stopping the connection task closes the connection regardless. An application that reads the body in a separate task which is stopped must close the body itself.
 						self.close(error)
 						
 						raise

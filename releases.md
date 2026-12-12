@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Close the HTTP/1 request body if reading it fails, e.g. because the client disconnected before sending the entire body or the read timed out. Previously, the server would wait indefinitely for the body to be closed, leaking the connection.
+
 ## v0.105.0
 
   - Respond with `400 Bad Request` for any `Protocol::HTTP::BadRequest` raised while parsing HTTP/1 or HTTP/2 requests, include the exception class name without reflecting request data, and avoid reporting them as unhandled server errors.

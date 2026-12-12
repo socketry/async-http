@@ -30,17 +30,25 @@ module Async
 					end
 					
 					# Read the next chunk from the body.
+					#
+					# If the read fails (e.g. the client closed the connection before sending the entire body, or the read timed out), the body is closed with the error, as it can no longer be read to completion. Otherwise {wait} would wait indefinitely for the body to be closed.
+					#
 					# @returns [String | Nil] The next chunk of data.
 					def read
 						@reading = true
 						
 						super
+					rescue Exception => error
+						self.close(error)
+						
+						raise
 					end
 					
 					# Close the body and signal any waiting tasks.
 					def close(error = nil)
 						super
-						
+					ensure
+						# Even if closing the underlying body fails, we must not leave {wait} blocked:
 						unless @closed.resolved?
 							@error = error
 							@closed.resolve(true)

@@ -70,7 +70,7 @@ module Async
 			def self.endpoint(client, endpoint, headers = nil)
 				proxy = self.new(client, endpoint.authority(false), headers)
 				
-				return proxy.endpoint(endpoint.url)
+				return proxy.wrap_endpoint(endpoint)
 			end
 			
 			# @param client [Async::HTTP::Client] the client which will be used as a proxy server.

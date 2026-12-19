@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-
+  - Fix `Async::HTTP::Proxy.endpoint`, which always failed with `NoMethodError`.
   - Ignore the `upgrade` header in HTTP/1.0 requests, so `request.protocol` is `nil` and the application responds normally instead of with `101 Switching Protocols` (RFC 9110 Sections 7.8 and 15.2). Since protocol-http1 v0.42, such requests have no upgrade body, so accepting the upgrade left the connection half-upgraded: a proxy received no data from the client after the `101`.
   - Require `protocol-http1` v0.42, which rejects ambiguous HTTP/1 framing (a request whose transfer coding is not exactly `chunked`, or `transfer-encoding` in HTTP/1.0), strips trailing whitespace from header and trailer values, limits line length, head size and field count, and responds `400 Bad Request` to an overlong line.
   - Require `io-stream` v0.15, which never returns more than `limit` bytes from `gets`, and raises TLS errors when reading rather than treating them as the end of the stream.

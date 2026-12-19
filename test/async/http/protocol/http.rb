@@ -6,6 +6,7 @@
 
 require "async/http/protocol/http"
 require "async/http/a_protocol"
+require "socket"
 
 describe Async::HTTP::Protocol::HTTP do
 	let(:protocol) {subject.default}
@@ -49,6 +50,25 @@ describe Async::HTTP::Protocol::HTTP do
 			stream = IO::Stream(buffer)
 			
 			expect(protocol.protocol_for(stream)).to be == Async::HTTP::Protocol::HTTP2
+		end
+		
+		with "a request shorter than the HTTP/2 preface" do
+			include Sus::Fixtures::Async::ReactorContext
+			
+			let(:sockets) {Socket.pair(Socket::AF_UNIX, Socket::SOCK_STREAM)}
+			
+			after do
+				sockets.each(&:close)
+			end
+			
+			it "detects http/1 without waiting for more data" do
+				# The client is waiting for a response, so no more data will arrive:
+				sockets.last.write("GET / HTTP/1.0\r\n\r\n")
+				
+				stream = IO::Stream(sockets.first)
+				
+				expect(protocol.protocol_for(stream)).to be == Async::HTTP::Protocol::HTTP1
+			end
 		end
 	end
 	

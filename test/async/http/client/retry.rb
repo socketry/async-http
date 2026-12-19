@@ -4,6 +4,7 @@
 # Copyright, 2026, by Samuel Williams.
 
 require "async/http/client"
+require "protocol/http/body/writable"
 
 class RetryClient < Async::HTTP::Client
 	def initialize(failures)
@@ -79,6 +80,33 @@ describe Async::HTTP::Client do
 			
 			expect(response).to be(:success?)
 			expect(client.chunks).to be == ["Hello", "Hello"]
+		end
+		
+		it "gives up on refused requests after the maximum number of retries" do
+			failures = 3.times.map{Protocol::HTTP::RefusedError.new("Request not processed.")}
+			client = RetryClient.new(failures)
+			request = Protocol::HTTP::Request["POST", "/", {}, ["Hello"]]
+			
+			expect do
+				client.call(request)
+			end.to raise_exception(Protocol::HTTP::RefusedError)
+			
+			expect(client.chunks).to be == ["Hello", "Hello", "Hello"]
+		end
+		
+		it "does not retry refused requests whose body can't be rewound" do
+			client = RetryClient.new([Protocol::HTTP::RefusedError.new("Request not processed.")])
+			body = Protocol::HTTP::Body::Writable.new
+			body.write("Hello")
+			body.close_write
+			
+			request = Protocol::HTTP::Request["POST", "/", {}, body]
+			
+			expect do
+				client.call(request)
+			end.to raise_exception(Protocol::HTTP::RefusedError)
+			
+			expect(client.chunks).to be == ["Hello"]
 		end
 	end
 end

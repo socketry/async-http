@@ -58,6 +58,70 @@ describe Async::HTTP::Client do
 		end
 	end
 	
+	with ".open" do
+		include Sus::Fixtures::Async::HTTP::ServerContext
+		
+		it "closes the client after the block" do
+			opened_client = nil
+			
+			result = Async::HTTP::Client.open(client_endpoint) do |client|
+				opened_client = client
+				client.get("/").read
+			end
+			
+			expect(result).to be == "Hello World!"
+			expect(opened_client.pool).to be(:empty?)
+		end
+		
+		it "returns the client without a block" do
+			opened_client = Async::HTTP::Client.open(client_endpoint)
+			
+			expect(opened_client).to be_a(Async::HTTP::Client)
+			expect(opened_client.get("/").read).to be == "Hello World!"
+		ensure
+			opened_client&.close
+		end
+	end
+	
+	with "#secure?" do
+		include Sus::Fixtures::Async::ReactorContext
+		
+		it "is secure for https endpoints" do
+			client = Async::HTTP::Client.new(Async::HTTP::Endpoint.parse("https://localhost"))
+			expect(client).to be(:secure?)
+		ensure
+			client&.close
+		end
+		
+		it "is not secure for http endpoints" do
+			client = Async::HTTP::Client.new(Async::HTTP::Endpoint.parse("http://localhost"))
+			expect(client).not.to be(:secure?)
+		ensure
+			client&.close
+		end
+	end
+	
+	with "connection_limit:" do
+		include Sus::Fixtures::Async::ReactorContext
+		
+		it "is deprecated in favour of limit:" do
+			warnings = []
+			
+			mock(Warning) do |mock|
+				mock.replace(:warn) do |message, **options|
+					warnings << message
+				end
+			end
+			
+			client = Async::HTTP::Client.new(Async::HTTP::Endpoint.parse("http://localhost"), connection_limit: 2)
+			
+			expect(client.pool.limit).to be == 2
+			expect(warnings).to have_value(be =~ /connection_limit: option is deprecated/)
+		ensure
+			client&.close
+		end
+	end
+	
 	with "non-existant host" do
 		include Sus::Fixtures::Async::ReactorContext
 		

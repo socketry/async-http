@@ -6,6 +6,7 @@
 require "async/http/server"
 require "async/http/endpoint"
 require "sus/fixtures/async"
+require "sus/fixtures/async/http"
 
 describe Async::HTTP::Server do
 	include Sus::Fixtures::Async::ReactorContext
@@ -21,6 +22,22 @@ describe Async::HTTP::Server do
 			expect(task).to be_a(Async::Task)
 			
 			task.stop
+		end
+	end
+	
+	with ".for" do
+		include Sus::Fixtures::Async::HTTP::ServerContext
+		
+		def make_server(endpoint)
+			Async::HTTP::Server.for(endpoint) do |request|
+				Protocol::HTTP::Response[200, {}, ["Hello #{request.path}"]]
+			end
+		end
+		
+		it "uses the block as the application" do
+			response = client.get("/world")
+			
+			expect(response.read).to be == "Hello /world"
 		end
 	end
 end

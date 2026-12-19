@@ -93,15 +93,11 @@ module Async
 							
 							@response.headers = @headers
 							
-							if @response.valid?
-								if !end_stream
-									# We only construct the input/body if data is coming.
-									@response.body = prepare_input(@length)
-								elsif @response.head?
-									@response.body = ::Protocol::HTTP::Body::Head.new(@length)
-								end
-							else
-								send_reset_stream(::Protocol::HTTP2::Error::PROTOCOL_ERROR)
+							if !end_stream
+								# We only construct the input/body if data is coming.
+								@response.body = prepare_input(@length)
+							elsif @response.head?
+								@response.body = ::Protocol::HTTP::Body::Head.new(@length)
 							end
 							
 							@ready.resolve(nil)
@@ -215,41 +211,6 @@ module Async
 					# @returns [Boolean] Whether the response has a valid status.
 					def valid?
 						!!@status
-					end
-					
-					# Build a request object from push promise headers.
-					# @parameter headers [Array] The push promise pseudo-headers and headers.
-					# @returns [Protocol::HTTP::Request] The constructed request.
-					def build_request(headers)
-						request = ::Protocol::HTTP::Request.new
-						request.headers = ::Protocol::HTTP::Headers.new
-						
-						headers.each do |key, value|
-							if key == SCHEME
-								raise ::Protocol::HTTP2::HeaderError, "Request scheme already specified!" if request.scheme
-								
-								request.scheme = value
-							elsif key == AUTHORITY
-								raise ::Protocol::HTTP2::HeaderError, "Request authority already specified!" if request.authority
-								
-								request.authority = value
-							elsif key == METHOD
-								raise ::Protocol::HTTP2::HeaderError, "Request method already specified!" if request.method
-								
-								request.method = value
-							elsif key == PATH
-								raise ::Protocol::HTTP2::HeaderError, "Request path is empty!" if value.empty?
-								raise ::Protocol::HTTP2::HeaderError, "Request path already specified!" if request.path
-								
-								request.path = value
-							elsif key.start_with? ":"
-								raise ::Protocol::HTTP2::HeaderError, "Invalid pseudo-header #{key}!"
-							else
-								request.headers[key] = value
-							end
-						end
-						
-						@request = request
 					end
 					
 					# Send a request and read it into this response.

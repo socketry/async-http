@@ -63,7 +63,7 @@ require "async/http/internet"
 
 Sync do
 	internet = Async::HTTP::Internet.new
-
+	
 	internet.get("https://example.com") do |response|
 		puts response.status
 	end

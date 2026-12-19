@@ -69,10 +69,15 @@ module Async
 					# Process an incoming HEADERS frame, dispatching to initial or trailing header handling.
 					# @parameter frame [Protocol::HTTP2::HeadersFrame] The headers frame to process.
 					def process_headers(frame)
-						if @headers and frame.end_stream?
+						if @headers.nil?
+							self.receive_initial_headers(super, frame.end_stream?)
+						elsif frame.end_stream?
 							self.receive_trailing_headers(super, frame.end_stream?)
 						else
-							self.receive_initial_headers(super, frame.end_stream?)
+							# The headers must still be decoded to keep the HPACK state synchronized, but the message is malformed (RFC 9113 §8.1.1), so they are discarded:
+							super
+							
+							return reset_stream_with_protocol_error("Received additional headers without end of stream!")
 						end
 						
 						if @input and frame.end_stream?

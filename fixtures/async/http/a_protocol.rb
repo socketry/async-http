@@ -99,6 +99,33 @@ module Async
 				end
 			end
 			
+			with "peer" do
+				let(:app) do
+					::Protocol::HTTP::Middleware.for do |request|
+						::Protocol::HTTP::Response[200, {}, [request.remote_address.ip_port.to_s]]
+					end
+				end
+				
+				it "exposes the addresses of both ends of the connection" do
+					response = client.get("/")
+					connection = response.connection
+					
+					expect(connection.http2?).to be == (protocol == Async::HTTP::Protocol::HTTP2)
+					expect(connection.http1?).to be == !connection.http2?
+					
+					io = connection.stream.io
+					
+					# The server sees the client's local address:
+					expect(response.read).to be == io.local_address.ip_port.to_s
+					
+					# The client sees the server's address:
+					expect(response.peer).to be_a(::Protocol::HTTP::Peer)
+					expect(response.remote_address.ip_port).to be == io.remote_address.ip_port
+				ensure
+					response&.close
+				end
+			end
+			
 			with "interim response without headers" do
 				let(:app) do
 					::Protocol::HTTP::Middleware.for do |request|
@@ -209,7 +236,7 @@ module Async
 				end
 				
 				it "can send request trailer" do
-					skip "Protocol does not support trailers!" unless subject.bidirectional?
+					skip "Protocol does not support trailers!" unless subject.trailer?
 					
 					headers = ::Protocol::HTTP::Headers.new
 					headers.add("trailer", "etag")
@@ -254,7 +281,7 @@ module Async
 				end
 				
 				it "can receive response trailer" do
-					skip "Protocol does not support trailers!" unless subject.bidirectional?
+					skip "Protocol does not support trailers!" unless subject.trailer?
 					
 					response = client.get("/")
 					expect(response.headers).to have_keys("trailer")

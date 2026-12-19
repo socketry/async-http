@@ -210,4 +210,35 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		
 		expect_protocol_error(be =~ /Cannot accept push promise stream/)
 	end
+	
+	with "invalid response headers" do
+		def expect_stream_reset(headers)
+			serve do |server, stream|
+				stream.send_headers(headers, ::Protocol::HTTP2::END_STREAM)
+			end
+			
+			expect do
+				client.get("/")
+			end.to raise_exception(EOFError, message: be =~ /Stream closed before response headers were received/)
+			
+			client.close
+			@server_task.wait
+			
+			reset = frames.find{|frame| frame.is_a?(::Protocol::HTTP2::ResetStreamFrame)}
+			expect(reset).not.to be_nil
+			expect(reset.unpack).to be == ::Protocol::HTTP2::Error::STREAM_CLOSED
+		end
+		
+		it "rejects connection-specific headers" do
+			expect_stream_reset([[":status", "200"], ["connection", "close"]])
+		end
+		
+		it "rejects pseudo-headers after regular headers" do
+			expect_stream_reset([[":status", "200"], ["content-type", "text/plain"], [":path", "/"]])
+		end
+		
+		it "rejects upper-case header names" do
+			expect_stream_reset([[":status", "200"], ["Content-Type", "text/plain"]])
+		end
+	end
 end

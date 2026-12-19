@@ -136,6 +136,28 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		end
 	end
 	
+	it "rejects 101 responses" do
+		serve do |server, stream|
+			stream.send_headers([[":status", "101"]])
+		end
+		
+		interim_responses = []
+		request = Protocol::HTTP::Request["GET", "/", interim_response: proc{|status, headers| interim_responses << status}]
+		
+		expect do
+			client.call(request)
+		end.to raise_exception(::Protocol::HTTP2::StreamError, message: be =~ /101 is not supported/)
+		
+		expect(interim_responses).to be(:empty?)
+		
+		client.close
+		@server_task.wait
+		
+		reset = frames.find{|frame| frame.is_a?(::Protocol::HTTP2::ResetStreamFrame)}
+		expect(reset.unpack).to be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR
+		expect(@goaway_error).to be_nil
+	end
+	
 	it "rejects an invalid interim status" do
 		serve do |server, stream|
 			stream.send_headers([[":status", "1_00"]])

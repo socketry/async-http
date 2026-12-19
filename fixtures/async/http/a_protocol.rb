@@ -90,7 +90,38 @@ module Async
 					expect(response).to be(:success?)
 					expect(response.read).to be == "Hello World"
 					
-					expect(called).to be == true
+					# A server must not send an interim response to an HTTP/1.0 client (RFC 9110 Section 15.2):
+					expect(called).to be == (protocol != Async::HTTP::Protocol::HTTP10)
+				end
+			end
+			
+			with "interim response without headers" do
+				let(:app) do
+					::Protocol::HTTP::Middleware.for do |request|
+						request.send_interim_response(100, nil)
+						
+						::Protocol::HTTP::Response[200, {}, ["Hello World"]]
+					end
+				end
+				
+				it "can read informational response" do
+					interim_responses = []
+					
+					callback = proc do |status, headers|
+						interim_responses << [status, headers&.to_h]
+					end
+					
+					response = client.get("/", interim_response: callback)
+					expect(response.read).to be == "Hello World"
+					
+					if protocol == Async::HTTP::Protocol::HTTP10
+						expect(interim_responses).to be(:empty?)
+					else
+						expect(interim_responses.size).to be == 1
+						status, headers = interim_responses.first
+						expect(status).to be == 100
+						expect(headers || {}).to be(:empty?)
+					end
 				end
 			end
 			

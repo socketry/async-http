@@ -62,7 +62,12 @@ module Async
 						@connection = connection
 						
 						# HTTP/1 requests with an upgrade header (which can contain zero or more values) are extracted into the protocol field of the request, and we expect a response to select one of those protocols with a status code of 101 Switching Protocols.
-						protocol = headers.delete("upgrade")
+						protocol = headers.delete(UPGRADE)
+						
+						# An HTTP/1.0 request cannot upgrade, so its upgrade header is ignored (RFC 9110 Section 7.8). Its body is not read as an upgrade body either:
+						if version == ::Protocol::HTTP1::Connection::HTTP10
+							protocol = nil
+						end
 						
 						super(scheme, authority, method, path, version, headers, body, protocol, self.public_method(:write_interim_response))
 					end

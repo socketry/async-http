@@ -10,6 +10,8 @@ require "async/reactor"
 
 require "json"
 require "sus/fixtures/async"
+require "sus/fixtures/async/http"
+require "sus/fixtures/openssl"
 
 describe Async::HTTP::Internet do
 	include Sus::Fixtures::Async::ReactorContext
@@ -37,17 +39,41 @@ describe Async::HTTP::Internet do
 	let(:sample) {{"hello" => "world"}}
 	let(:body) {[JSON.dump(sample)]}
 	
-	it "can fetch remote website when given custom endpoint instead of url" do
-		ssl_context = OpenSSL::SSL::SSLContext.new
-		ssl_context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+	with "a server with an expired certificate" do
+		include Sus::Fixtures::Async::HTTP::ServerContext
+		include Sus::Fixtures::OpenSSL::InvalidCertificateContext
 		
-		# example of site with invalid certificate that will fail to be fetched without custom SSL options
-		endpoint = Async::HTTP::Endpoint.parse("https://expired.badssl.com", ssl_context: ssl_context)
+		let(:url) {"https://localhost:0"}
 		
-		response = internet.get(endpoint, headers)
+		let(:server_context) do
+			OpenSSL::SSL::SSLContext.new.tap do |context|
+				context.cert = certificate
+				context.key = key
+			end
+		end
 		
-		expect(response).to be(:success?)
-	ensure
-		response&.close
+		def endpoint_options
+			super.merge(ssl_context: server_context)
+		end
+		
+		it "can fetch from a custom endpoint whose SSL context accepts the certificate" do
+			ssl_context = OpenSSL::SSL::SSLContext.new
+			ssl_context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+			
+			endpoint = Async::HTTP::Endpoint.parse(bound_url, ssl_context: ssl_context)
+			
+			response = internet.get(endpoint, headers)
+			
+			expect(response).to be(:success?)
+			expect(response.read).to be == "Hello World!"
+		ensure
+			response&.close
+		end
+		
+		it "rejects the certificate with the default SSL context" do
+			expect do
+				internet.get(bound_url, headers)
+			end.to raise_exception(OpenSSL::SSL::SSLError, message: be =~ /certificate verify failed/)
+		end
 	end
 end

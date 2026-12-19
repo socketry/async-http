@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Treat HTTP/2 responses which do not start with a valid `:status` pseudo-header (exactly three digits, `100` to `599`) as malformed: the stream is reset with `PROTOCOL_ERROR` and the request fails with `Protocol::HTTP2::StreamError`, without affecting other streams on the connection. Treat `PUSH_PROMISE` frames as connection errors (`Protocol::HTTP2::ProtocolError`, sending `GOAWAY` with `PROTOCOL_ERROR`). Previously these failed with `NameError`, `NoMethodError` or `ArgumentError`, tearing down the connection without sending `GOAWAY`, and status values such as `"0x64"` or `"2_00"` were accepted.
   - Ignore the `upgrade` header in HTTP/1.0 requests, so `request.protocol` is `nil` and the application responds normally instead of with `101 Switching Protocols` (RFC 9110 Sections 7.8 and 15.2). Since protocol-http1 v0.42, such requests have no upgrade body, so accepting the upgrade left the connection half-upgraded: a proxy received no data from the client after the `101`.
   - Require `protocol-http1` v0.42, which rejects ambiguous HTTP/1 framing (a request whose transfer coding is not exactly `chunked`, or `transfer-encoding` in HTTP/1.0), strips trailing whitespace from header and trailer values, limits line length, head size and field count, and responds `400 Bad Request` to an overlong line.
   - Require `io-stream` v0.15, which never returns more than `limit` bytes from `gets`, and raises TLS errors when reading rather than treating them as the end of the stream.

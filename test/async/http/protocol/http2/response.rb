@@ -1,0 +1,191 @@
+# frozen_string_literal: true
+
+# Released under the MIT License.
+# Copyright, 2026, by Samuel Williams.
+
+require "async/http/client"
+require "async/http/mock"
+require "async/http/protocol/http2"
+require "protocol/http2/server"
+require "sus/fixtures/async/scheduler_context"
+
+require "async/queue"
+
+describe Async::HTTP::Protocol::HTTP2::Response do
+	include Sus::Fixtures::Async::SchedulerContext
+	
+	# These tests drive a raw HTTP/2 server, so that the client can be exercised with responses which {Async::HTTP::Server} would never generate.
+	let(:peers) {Async::Queue.new}
+	let(:endpoint) {Async::HTTP::Mock::Endpoint.new(Async::HTTP::Protocol::HTTP2, "http", "localhost", queue: peers)}
+	let(:client) {Async::HTTP::Client.new(endpoint, retries: 1)}
+	let(:frames) {Array.new}
+	
+	# Accept a single connection, wait for the first request and yield its stream to the block.
+	def serve(&block)
+		@server_task = Async(transient: true) do
+			socket = peers.dequeue
+			framer = ::Protocol::HTTP2::Framer.new(socket)
+			
+			server = ::Protocol::HTTP2::Server.new(framer)
+			server.read_connection_preface([])
+			
+			stream = nil
+			until stream
+				frame = server.read_frame
+				
+				if frame.is_a?(::Protocol::HTTP2::HeadersFrame)
+					stream = server.streams[frame.stream_id]
+				end
+			end
+			
+			yield server, stream
+			
+			# Keep reading until the client goes away:
+			while true
+				frames << server.read_frame
+			end
+		rescue ::Protocol::HTTP2::GoawayError => error
+			# The client closed the connection with an error:
+			@goaway_error = error
+		rescue EOFError, Errno::EPIPE, Errno::ECONNRESET
+			# The client closed the connection.
+		ensure
+			socket&.close
+		end
+	end
+	
+	def after(error = nil)
+		client.close
+		@server_task&.stop
+		
+		super
+	end
+	
+	# Accept a single connection and yield the stream of every request to the block.
+	def serve_each(&block)
+		@server_task = Async(transient: true) do
+			socket = peers.dequeue
+			server = ::Protocol::HTTP2::Server.new(::Protocol::HTTP2::Framer.new(socket))
+			server.read_connection_preface([])
+			
+			while true
+				frame = server.read_frame
+				frames << frame
+				
+				if frame.is_a?(::Protocol::HTTP2::HeadersFrame) and stream = server.streams[frame.stream_id]
+					yield server, stream
+				end
+			end
+		rescue ::Protocol::HTTP2::GoawayError => error
+			@goaway_error = error
+		rescue EOFError, Errno::EPIPE, Errno::ECONNRESET
+			# The client closed the connection.
+		ensure
+			socket&.close
+		end
+	end
+	
+	def expect_stream_error(message)
+		expect do
+			client.get("/")
+		end.to raise_exception(::Protocol::HTTP2::StreamError, message: message).and(
+			have_attributes(code: be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR)
+		)
+		
+		client.close
+		@server_task.wait
+		
+		# Only the stream is reset, not the connection:
+		reset = frames.find{|frame| frame.is_a?(::Protocol::HTTP2::ResetStreamFrame)}
+		expect(reset.unpack).to be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR
+		expect(@goaway_error).to be_nil
+	end
+	
+	def expect_protocol_error(message)
+		expect do
+			client.get("/")
+		end.to raise_exception(::Protocol::HTTP2::ProtocolError, message: message)
+		
+		@server_task.wait
+		expect(@goaway_error).to have_attributes(code: be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR)
+	end
+	
+	it "rejects responses which do not start with a status" do
+		serve do |server, stream|
+			stream.send_headers([["content-type", "text/plain"], [":status", "200"]], ::Protocol::HTTP2::END_STREAM)
+		end
+		
+		expect_stream_error(be =~ /Invalid response headers/)
+	end
+	
+	it "rejects responses without any headers" do
+		serve do |server, stream|
+			stream.send_headers([], ::Protocol::HTTP2::END_STREAM)
+		end
+		
+		expect_stream_error(be =~ /Invalid response headers/)
+	end
+	
+	["abc", "0x64", "2_00", " 200", "200 ", "+200", "20", "2000", "099", "600", "999"].each do |status|
+		it "rejects the invalid status #{status.inspect}", unique: status do
+			serve do |server, stream|
+				stream.send_headers([[":status", status]], ::Protocol::HTTP2::END_STREAM)
+			end
+			
+			expect_stream_error(be == "Invalid response status: #{status.inspect}")
+		end
+	end
+	
+	it "rejects an invalid interim status" do
+		serve do |server, stream|
+			stream.send_headers([[":status", "1_00"]])
+		end
+		
+		expect_stream_error(be == "Invalid response status: \"1_00\"")
+	end
+	
+	it "does not affect other streams on the connection" do
+		count = 0
+		
+		serve_each do |server, stream|
+			# The second request receives an invalid response:
+			if (count += 1) == 2
+				stream.send_headers([[":status", "2_00"]])
+			else
+				stream.send_headers([[":status", "200"]])
+				stream.send_data("Hello World", ::Protocol::HTTP2::END_STREAM)
+			end
+		end
+		
+		# Establish the connection, so that the following requests are multiplexed over it in order:
+		expect(client.get("/").read).to be == "Hello World"
+		
+		invalid = Async do
+			client.get("/invalid")
+		rescue => error
+			error
+		end
+		
+		response = client.get("/valid")
+		
+		expect(invalid.wait).to be_a(::Protocol::HTTP2::StreamError).and(
+			have_attributes(message: be =~ /Invalid response status/)
+		)
+		
+		expect(response.read).to be == "Hello World"
+		expect(response.connection.streams).to be(:empty?)
+		expect(@goaway_error).to be_nil
+	ensure
+		response&.close
+	end
+	
+	it "rejects push promises" do
+		serve do |server, stream|
+			frame = ::Protocol::HTTP2::PushPromiseFrame.new(stream.id, ::Protocol::HTTP2::END_HEADERS)
+			frame.pack(2, server.encode_headers([[":method", "GET"], [":path", "/pushed"], [":scheme", "http"], [":authority", "localhost"]]))
+			server.write_frame(frame)
+		end
+		
+		expect_protocol_error(be =~ /Cannot accept push promise stream/)
+	end
+end

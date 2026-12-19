@@ -27,11 +27,14 @@ module Async
 						@ready = Async::Promise.new
 					end
 					
-					# Called when the connection is closed, signalling any waiting tasks.
+					# Called when the current request/response cycle completes or the connection is closed, signalling any waiting tasks.
 					def closed(error = nil)
 						super
 						
-						@ready.resolve(nil)
+						# A promise is used (rather than a notification) as it can be resolved from any thread. It is replaced so that the next cycle can be waited on:
+						ready = @ready
+						@ready = Async::Promise.new
+						ready.resolve(nil)
 					end
 					
 					# Write a failure response with the given status code and error class name.
@@ -51,10 +54,15 @@ module Async
 					# Read the next incoming request from the connection.
 					# @returns [Request | Nil] The next request, or `nil` if the connection is closed.
 					def next_request
-						if closed?
-							return nil
-						elsif !idle?
-							@ready.wait
+						# Wait for the current request/response cycle to complete:
+						while true
+							# The connection may be closed by another thread, which replaces the promise, so it must be captured before checking the state:
+							ready = @ready
+							
+							break if idle?
+							return nil if closed? or hijacked?
+							
+							ready.wait
 						end
 						
 						# Read an incoming request:

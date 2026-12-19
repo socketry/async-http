@@ -127,4 +127,53 @@ describe Async::HTTP::Middleware::LocationRedirector do
 			end
 		end
 	end
+	
+	with "other redirections" do
+		let(:app) do
+			Protocol::HTTP::Middleware.for do |request|
+				case request.path
+				when "/absolute"
+					Protocol::HTTP::Response[302, {"location" => "https://example.com/index.html"}, []]
+				when "/missing"
+					Protocol::HTTP::Response[302, {}, ["No location"]]
+				end
+			end
+		end
+		
+		it "does not follow absolute locations" do
+			response = relative_location.get("/absolute")
+			
+			expect(response.status).to be == 302
+			expect(response.headers["location"]).to be == "https://example.com/index.html"
+		ensure
+			response&.close
+		end
+		
+		it "returns redirections without a location" do
+			response = relative_location.get("/missing")
+			
+			expect(response.status).to be == 302
+			expect(response.read).to be == "No location"
+		end
+	end
+	
+	with "#redirect_with_get?" do
+		def redirect_with_get?(method, status)
+			relative_location.redirect_with_get?(Protocol::HTTP::Request[method, "/"], Protocol::HTTP::Response[status])
+		end
+		
+		it "switches to GET for 301 and 302 redirects" do
+			expect(redirect_with_get?("POST", 301)).to be == true
+			expect(redirect_with_get?("POST", 302)).to be == true
+		end
+		
+		it "preserves the method for 307 and 308 redirects" do
+			expect(redirect_with_get?("POST", 307)).to be == false
+			expect(redirect_with_get?("POST", 308)).to be == false
+		end
+		
+		it "does not switch GET requests" do
+			expect(redirect_with_get?("GET", 301)).to be_falsey
+		end
+	end
 end

@@ -39,4 +39,18 @@ describe Async::HTTP::Protocol::HTTP2::Stream do
 		
 		stream.closed(error)
 	end
+	
+	with "#prepare_input" do
+		it "can only prepare the input once" do
+			input = stream.prepare_input(12)
+			
+			expect(input).to be_a(Async::HTTP::Protocol::HTTP2::Input)
+			expect(input.length).to be == 12
+			expect(stream.input).to be_equal(input)
+			
+			expect do
+				stream.prepare_input(12)
+			end.to raise_exception(ArgumentError, message: be =~ /already prepared/)
+		end
+	end
 end

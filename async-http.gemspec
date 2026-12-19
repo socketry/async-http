@@ -29,6 +29,6 @@ Gem::Specification.new do |spec|
 	spec.add_dependency "io-stream", "~> 0.15"
 	spec.add_dependency "protocol-http", "~> 0.72"
 	spec.add_dependency "protocol-http1", "~> 0.43"
-	spec.add_dependency "protocol-http2", "~> 0.28"
+	spec.add_dependency "protocol-http2", "~> 0.29"
 	spec.add_dependency "protocol-url", "~> 0.2"
 end

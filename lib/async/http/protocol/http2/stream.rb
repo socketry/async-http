@@ -241,6 +241,23 @@ module Async
 					
 					private
 					
+					# Reset the stream because the remote peer sent a malformed message, failing the input body so that a partially received body is not mistaken for a complete one.
+					# @parameter error [Protocol::HTTP2::StreamError] The error describing the malformed message.
+					def reset_stream(error)
+						if input = @input
+							@input = nil
+							input.close_write(error)
+						end
+						
+						send_reset_stream(error.code)
+					end
+					
+					# Reset the stream because the remote peer sent a malformed message, which is a stream error of type `PROTOCOL_ERROR` (RFC 9113 Section 8.1.1).
+					# @parameter message [String] The reason for the reset.
+					def reset_stream_with_protocol_error(message)
+						reset_stream(::Protocol::HTTP2::StreamError.new(message, ::Protocol::HTTP2::Error::PROTOCOL_ERROR))
+					end
+					
 					# If both application-facing directions are closed but the peer has not finished, terminate the remaining wire stream without an error.
 					def close_if_finished
 						if @input_closed && @state == :half_closed_local

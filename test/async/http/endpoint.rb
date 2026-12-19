@@ -166,6 +166,67 @@ describe Async::HTTP::Endpoint do
 		end
 	end
 	
+	with "#ssl_context" do
+		it "does not verify certificates for localhost" do
+			endpoint = Async::HTTP::Endpoint.parse("https://localhost")
+			
+			expect(endpoint.ssl_context.verify_mode).to be == OpenSSL::SSL::VERIFY_NONE
+		end
+		
+		it "verifies certificates for other hosts" do
+			endpoint = Async::HTTP::Endpoint.parse("https://example.com")
+			
+			expect(endpoint.ssl_context.verify_mode).to be == OpenSSL::SSL::VERIFY_PEER
+		end
+	end
+	
+	with "#each" do
+		let(:endpoint) {Async::HTTP::Endpoint.parse("http://127.0.0.1:8080/index", timeout: 10)}
+		
+		it "enumerates the resolved endpoints" do
+			endpoints = endpoint.each.to_a
+			
+			expect(endpoints.size).to be == 1
+			
+			resolved = endpoints.first
+			expect(resolved).to be_a(Async::HTTP::Endpoint)
+			expect(resolved.url).to be == endpoint.url
+			expect(resolved.timeout).to be == 10
+			expect(resolved.address.ip_address).to be == "127.0.0.1"
+			expect(resolved.address.ip_port).to be == 8080
+		end
+	end
+	
+	with "#endpoint=" do
+		it "wraps the assigned endpoint for secure connections" do
+			endpoint = Async::HTTP::Endpoint.parse("https://localhost")
+			tcp_endpoint = ::IO::Endpoint.tcp("127.0.0.1", 8443)
+			
+			endpoint.endpoint = tcp_endpoint
+			
+			expect(endpoint.endpoint).to be_a(::IO::Endpoint::SSLEndpoint)
+			expect(endpoint.endpoint.endpoint).to be_equal(tcp_endpoint)
+		end
+		
+		it "uses the assigned endpoint for insecure connections" do
+			endpoint = Async::HTTP::Endpoint.parse("http://localhost")
+			tcp_endpoint = ::IO::Endpoint.tcp("127.0.0.1", 8080)
+			
+			endpoint.endpoint = tcp_endpoint
+			
+			expect(endpoint.endpoint).to be_equal(tcp_endpoint)
+		end
+	end
+	
+	with "#hash" do
+		it "can be used as a hash key" do
+			endpoints = {Async::HTTP::Endpoint.parse("http://localhost/") => true}
+			
+			expect(endpoints[Async::HTTP::Endpoint.parse("http://localhost/")]).to be == true
+			expect(endpoints[Async::HTTP::Endpoint.parse("http://localhost/other")]).to be_nil
+		end
+	end
+	
 	with "#path" do
 		describe Async::HTTP::Endpoint.parse("http://foo.com/bar?baz") do
 			it "should have correct path" do

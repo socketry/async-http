@@ -39,6 +39,38 @@ describe Async::HTTP::Internet do
 	let(:sample) {{"hello" => "world"}}
 	let(:body) {[JSON.dump(sample)]}
 	
+	with "a local server" do
+		include Sus::Fixtures::Async::HTTP::ServerContext
+		
+		after do
+			internet.close
+		end
+		
+		it "closes the response after the block" do
+			response = nil
+			
+			result = internet.get(bound_url) do |block_response|
+				response = block_response
+				response.read
+			end
+			
+			expect(result).to be == "Hello World!"
+			expect(response.body).to be_nil
+		end
+		
+		it "closes all clients" do
+			internet.get(bound_url).read
+			
+			clients = internet.clients.values
+			expect(clients.size).to be == 1
+			
+			internet.close
+			
+			expect(internet.clients).to be(:empty?)
+			expect(clients.first.delegate.pool).to be(:empty?)
+		end
+	end
+	
 	with "a server with an expired certificate" do
 		include Sus::Fixtures::Async::HTTP::ServerContext
 		include Sus::Fixtures::OpenSSL::InvalidCertificateContext

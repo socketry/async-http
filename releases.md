@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Require `protocol-http1` v0.42, which rejects ambiguous HTTP/1 framing (a request whose transfer coding is not exactly `chunked`, or `transfer-encoding` in HTTP/1.0), strips trailing whitespace from header and trailer values, limits line length, head size and field count, and responds `400 Bad Request` to an overlong line.
   - Require `io-stream` v0.15, which never returns more than `limit` bytes from `gets`, and raises TLS errors when reading rather than treating them as the end of the stream.
 
 ## v0.105.0

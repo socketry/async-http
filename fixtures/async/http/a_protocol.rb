@@ -90,7 +90,8 @@ module Async
 					expect(response).to be(:success?)
 					expect(response.read).to be == "Hello World"
 					
-					expect(called).to be == true
+					# A server must not send an interim response to an HTTP/1.0 client (RFC 9110 Section 15.2):
+					expect(called).to be == (protocol != Async::HTTP::Protocol::HTTP10)
 				end
 			end
 			

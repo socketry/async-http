@@ -65,6 +65,11 @@ module Async
 							
 							status = Integer(status_header.last, 10)
 							
+							# HTTP/2 removed support for the 101 (Switching Protocols) status code (RFC 9113 §8.6), so it must not be treated as an interim response which could be forwarded to an HTTP/1 client:
+							if status == 101
+								return reset_stream_with_protocol_error("Invalid response status: 101 is not supported by HTTP/2!")
+							end
+							
 							if status >= 100 && status < 200
 								return receive_interim_headers(status, headers)
 							end

@@ -71,6 +71,11 @@ module Async
 							end
 							
 							if status >= 100 && status < 200
+								# An interim response is always followed by the final response, so it can't end the stream (RFC 9113 §8.1):
+								if end_stream
+									return reset_stream_with_protocol_error("Invalid interim response: #{status} ended the stream!")
+								end
+								
 								return receive_interim_headers(status, headers)
 							end
 							

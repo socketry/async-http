@@ -158,6 +158,28 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		expect(@goaway_error).to be_nil
 	end
 	
+	it "rejects interim responses which end the stream" do
+		serve do |server, stream|
+			stream.send_headers([[":status", "103"], ["link", "</style.css>; rel=preload"]], ::Protocol::HTTP2::END_STREAM)
+		end
+		
+		interim_responses = []
+		request = Protocol::HTTP::Request["GET", "/", interim_response: proc{|status, headers| interim_responses << status}]
+		
+		expect do
+			client.call(request)
+		end.to raise_exception(::Protocol::HTTP2::StreamError, message: be =~ /Invalid interim response: 103 ended the stream/).and(
+			have_attributes(code: be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR)
+		)
+		
+		expect(interim_responses).to be(:empty?)
+		
+		client.close
+		@server_task.wait
+		
+		expect(@goaway_error).to be_nil
+	end
+	
 	it "rejects an invalid interim status" do
 		serve do |server, stream|
 			stream.send_headers([[":status", "1_00"]])

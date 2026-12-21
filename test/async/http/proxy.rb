@@ -114,6 +114,20 @@ AProxy = Sus::Shared("a proxy") do
 			
 			expect(proxy.client.pool).to be(:empty?)
 		end
+		
+		it "can connect to remote system using a proxied endpoint" do
+			endpoint = Async::HTTP::Proxy.endpoint(client, Async::HTTP::Endpoint.parse("http://localhost:1"))
+			expect(endpoint).to be_a(Async::HTTP::Endpoint)
+			
+			peer = endpoint.connect
+			
+			peer.write(data)
+			peer.close_write
+			
+			expect(peer.read).to be == data
+		ensure
+			peer&.close
+		end
 	end
 	
 	with "independent tunnel directions" do

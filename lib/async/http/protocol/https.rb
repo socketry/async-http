@@ -21,7 +21,7 @@ module Async
 					"http/1.1" => HTTP11,
 					"http/1.0" => HTTP10,
 					nil => HTTP11,
-				}
+				}.freeze
 				
 				# Initialize the HTTPS protocol negotiator.
 				# @parameter handlers [Hash] A mapping of ALPN protocol names to protocol classes.
@@ -36,6 +36,9 @@ module Async
 				# @parameter protocol [Class] The protocol class to handle connections.
 				# @parameter options [Hash] Options to pass when creating client or server instances.
 				def add(name, protocol, **options)
+					# Copy shared (frozen) handlers, such as `HANDLERS`, rather than modifying them:
+					@handlers = @handlers.dup if @handlers.frozen?
+					
 					@handlers[name] = protocol
 					@options[protocol] = options
 				end
@@ -52,7 +55,14 @@ module Async
 					
 					Console.debug(self){"Negotiating protocol #{name.inspect}..."}
 					
-					if protocol = HANDLERS[name]
+					protocol = @handlers[name]
+					
+					# Peers which don't negotiate a protocol use the default one:
+					if name.nil?
+						protocol ||= HANDLERS[nil]
+					end
+					
+					if protocol
 						return protocol
 					else
 						raise ArgumentError, "Could not determine protocol for connection (#{name.inspect})."
@@ -65,7 +75,7 @@ module Async
 				# @parameter options [Hash] Options to pass to the client instance.
 				def client(peer, **options)
 					protocol = protocol_for(peer)
-					options = options[protocol] || {}
+					options = options_for(protocol, options)
 					
 					protocol.client(peer, **options)
 				end
@@ -76,7 +86,7 @@ module Async
 				# @parameter options [Hash] Options to pass to the server instance.
 				def server(peer, **options)
 					protocol = protocol_for(peer)
-					options = options[protocol] || {}
+					options = options_for(protocol, options)
 					
 					protocol.server(peer, **options)
 				end
@@ -87,6 +97,13 @@ module Async
 				end
 				
 				extend Defaulton
+				
+				private
+				
+				# Merge the options given for a specific protocol with the options configured for it.
+				def options_for(protocol, options)
+					{**(@options[protocol] || {}), **(options[protocol] || {})}
+				end
 			end
 		end
 	end

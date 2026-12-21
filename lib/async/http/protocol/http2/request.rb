@@ -189,7 +189,7 @@ module Async
 					# @parameter headers [Hash | Nil] Optional interim response headers.
 					def write_interim_response(status, headers = nil)
 						interim_response_headers = [
-							[STATUS, status]
+							[STATUS, status.to_s]
 						]
 						
 						if headers

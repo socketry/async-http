@@ -16,6 +16,9 @@ module Async
 				class Response < Protocol::Response
 					# Represents the HTTP/2 stream associated with an outgoing client-side response.
 					class Stream < HTTP2::Stream
+						# A valid response status code is exactly three digits, from 100 to 599 (RFC 9110 §15).
+						VALID_STATUS = /\A[1-5][0-9][0-9]\z/
+						
 						# Initialize the response stream.
 						def initialize(*)
 							super
@@ -43,7 +46,7 @@ module Async
 						# @parameter promised_stream_id [Integer] The stream ID for the promised resource.
 						# @parameter headers [Array] The promise headers.
 						def accept_push_promise_stream(promised_stream_id, headers)
-							raise ProtocolError, "Cannot accept push promise stream!"
+							raise ::Protocol::HTTP2::ProtocolError, "Cannot accept push promise stream!"
 						end
 						
 						# This should be invoked from the background reader, and notifies the task waiting for the headers that we are done.
@@ -51,11 +54,16 @@ module Async
 							# While in theory, the response pseudo-headers may be extended in the future, currently they only response pseudo-header is :status, so we can assume it is always the first header.
 							status_header = headers.shift
 							
-							if status_header.first != ":status"
-								raise ProtocolError, "Invalid response headers: #{headers.inspect}"
+							# A malformed response is a stream error (RFC 9113 §8.1.1), so other streams on the connection are unaffected:
+							if status_header&.first != STATUS
+								return reset_stream_with_protocol_error("Invalid response headers: #{headers.inspect}")
 							end
 							
-							status = Integer(status_header.last)
+							unless VALID_STATUS.match?(status_header.last)
+								return reset_stream_with_protocol_error("Invalid response status: #{status_header.last.inspect}")
+							end
+							
+							status = Integer(status_header.last, 10)
 							
 							if status >= 100 && status < 200
 								return receive_interim_headers(status, headers)
@@ -133,6 +141,15 @@ module Async
 								error ||= EOFError.new("Stream closed before response headers were received!")
 								@ready.reject(error)
 							end
+						end
+						
+						private
+						
+						# Fail the response with the error, as well as resetting the stream.
+						def reset_stream(error)
+							@ready.reject(error)
+							
+							super
 						end
 					end
 					

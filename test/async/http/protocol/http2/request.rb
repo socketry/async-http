@@ -115,6 +115,57 @@ describe Async::HTTP::Protocol::HTTP2::Request do
 			expect(message).to be =~ /Invalid padding length/
 		end
 		
+		with "additional headers without end of stream" do
+			def app(request)
+				if request.path == "/echo"
+					requests << request
+					
+					::Protocol::HTTP::Response[200, {}, [request.read]]
+				else
+					super
+				end
+			end
+			
+			it "resets the stream without modifying the request" do
+				echo_stream = send_request(post_headers.map{|key, value| key == ":path" ? [key, "/echo"] : [key, value]}, 0)
+				
+				stream = send_request(post_headers, 0)
+				expect(read_frame_for(stream)).to be_a(::Protocol::HTTP2::HeadersFrame)
+				request = requests.last
+				
+				stream.send_headers([["authorization", "Bearer changed"]])
+				
+				frame = nil
+				while frame = read_frame_for(stream)
+					break if frame.is_a?(::Protocol::HTTP2::ResetStreamFrame)
+				end
+				
+				expect(frame.unpack).to be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR
+				
+				# The request which was already dispatched must not be modified:
+				expect(request.headers).not.to have_keys("authorization")
+				
+				# The request body must not appear to be complete:
+				expect do
+					request.body.read
+				end.to raise_exception(::Protocol::HTTP2::StreamError, message: be =~ /additional headers/)
+				
+				# Other streams on the connection are unaffected:
+				echo_stream.send_data("Hello World", ::Protocol::HTTP2::END_STREAM)
+				
+				frames = []
+				until frames.last&.end_stream?
+					frame = @connection.read_frame
+					
+					expect(frame).not.to be_a(::Protocol::HTTP2::GoawayFrame)
+					frames << frame if frame.stream_id == echo_stream.id
+				end
+				
+				expect(frames.first).to be_a(::Protocol::HTTP2::HeadersFrame)
+				expect(frames.grep(::Protocol::HTTP2::DataFrame).map(&:unpack).join).to be == "Hello World"
+			end
+		end
+		
 		with "an application which closes the input for writing" do
 			def app(request)
 				request.body.close_write

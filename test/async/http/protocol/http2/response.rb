@@ -241,4 +241,40 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 			expect_stream_reset([[":status", "200"], ["Content-Type", "text/plain"]])
 		end
 	end
+	
+	it "rejects additional headers without end of stream" do
+		serve do |server, stream|
+			stream.send_headers([[":status", "200"], ["etag", "a"]])
+			stream.send_data("Hello")
+			stream.send_headers([[":status", "500"], ["etag", "b"]])
+			
+			# Answer any further requests on the same connection:
+			while frame = server.read_frame
+				frames << frame
+				
+				if frame.is_a?(::Protocol::HTTP2::HeadersFrame) and frame.stream_id != stream.id
+					server.streams[frame.stream_id].send_headers([[":status", "200"]], ::Protocol::HTTP2::END_STREAM)
+				end
+			end
+		end
+		
+		response = client.get("/")
+		
+		expect do
+			response.read
+		end.to raise_exception(::Protocol::HTTP2::StreamError, message: be =~ /additional headers/)
+		
+		# The response which was already returned must not be modified:
+		expect(response.status).to be == 200
+		expect(response.headers["etag"]).to be == "a"
+		
+		# The stream is reset, but the connection remains usable:
+		expect(client.get("/").status).to be == 200
+		
+		reset = frames.find{|frame| frame.is_a?(::Protocol::HTTP2::ResetStreamFrame)}
+		expect(reset.unpack).to be == ::Protocol::HTTP2::Error::PROTOCOL_ERROR
+		expect(@goaway_error).to be_nil
+	ensure
+		response&.close
+	end
 end

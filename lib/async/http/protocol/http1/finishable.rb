@@ -39,6 +39,7 @@ module Async
 					
 					# Close the body and signal any waiting tasks.
 					def close(error = nil)
+						# Close the underlying body first, so that the connection has transitioned to the idle or closed state before any task waiting on this body resumes. {Server#each} relies on this to read the next request:
 						super
 						
 						unless @closed.resolved?

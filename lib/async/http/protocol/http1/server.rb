@@ -10,7 +10,6 @@
 require_relative "connection"
 require_relative "finishable"
 
-require "async/promise"
 require "console/event/failure"
 require "protocol/http/body/buffered"
 
@@ -20,20 +19,6 @@ module Async
 			module HTTP1
 				# An HTTP/1 server connection that receives requests and sends responses.
 				class Server < Connection
-					# Initialize the HTTP/1 server connection.
-					def initialize(...)
-						super
-						
-						@ready = Async::Promise.new
-					end
-					
-					# Called when the connection is closed, signalling any waiting tasks.
-					def closed(error = nil)
-						super
-						
-						@ready.resolve(nil)
-					end
-					
 					# Write a failure response with the given status code and error class name.
 					# @parameter status [Integer] The HTTP status code to send.
 					# @parameter error [Exception] The error which caused the request to fail.
@@ -49,13 +34,13 @@ module Async
 					end
 					
 					# Read the next incoming request from the connection.
+					#
+					# The previous request/response cycle must be complete: {each} waits for the request body to be consumed (see {Finishable#close}), after which the connection is either idle or closed.
+					#
 					# @returns [Request | Nil] The next request, or `nil` if the connection is closed.
+					# @raises [Protocol::HTTP1::ProtocolError] If the previous request/response cycle is not complete.
 					def next_request
-						if closed?
-							return nil
-						elsif !idle?
-							@ready.wait
-						end
+						return nil if closed?
 						
 						# Read an incoming request:
 						return unless request = Request.read(self)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - `Async::HTTP::Protocol::HTTP1::Server#next_request` no longer waits for the previous request/response cycle to complete. `#each` only reads the next request once the request body has been consumed or closed, at which point the connection is idle or closed, so the wait was never used (and only worked for the first request). Calling `#next_request` before the cycle is complete raises `Protocol::HTTP1::ProtocolError`.
   - Fix `Async::HTTP::Proxy.endpoint`, which always failed with `NoMethodError`.
   - Require `protocol-http2` v0.29, which decodes and discards `HEADERS` received for a locally-initiated stream which was already reset, rather than failing the connection. This keeps HTTP/2 client connections usable when a server keeps sending on a stream which the client reset, e.g. after a malformed response.
   - **Breaking change:** Remove the remaining HTTP/2 server push code: `Async::HTTP::Protocol::HTTP2::Response#build_request` and `Async::HTTP::Protocol::HTTP2::Connection#promises` (which always returned `nil`). Server push support was removed in v0.54.0; the client disables push and rejects `PUSH_PROMISE` frames. As this removes public API, the next release should be a minor version bump.

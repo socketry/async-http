@@ -312,5 +312,36 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		expect(@goaway_error).to be_nil
 	ensure
 		response&.close
+	end	
+	it "ignores frames which were in flight when the stream was reset" do
+		serve_each do |server, stream|
+			if stream.id == 1
+				stream.send_headers([[":status", "2_00"]])
+				
+				# The server keeps sending, as it has not yet received the reset:
+				data = ::Protocol::HTTP2::DataFrame.new(stream.id)
+				data.pack("Hello")
+				server.write_frame(data)
+				
+				trailer = ::Protocol::HTTP2::HeadersFrame.new(stream.id, ::Protocol::HTTP2::END_HEADERS | ::Protocol::HTTP2::END_STREAM)
+				trailer.pack(server.encode_headers([["etag", "a"]]))
+				server.write_frame(trailer)
+			else
+				stream.send_headers([[":status", "200"], ["etag", "b"]])
+				stream.send_data("Hello World", ::Protocol::HTTP2::END_STREAM)
+			end
+		end
+		
+		expect do
+			client.get("/")
+		end.to raise_exception(::Protocol::HTTP2::StreamError, message: be =~ /Invalid response status/)
+		
+		# The connection, including its HPACK state, remains usable:
+		response = client.get("/")
+		expect(response.headers["etag"]).to be == "b"
+		expect(response.read).to be == "Hello World"
+		expect(@goaway_error).to be_nil
+	ensure
+		response&.close
 	end
 end

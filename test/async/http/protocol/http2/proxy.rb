@@ -99,4 +99,24 @@ describe "proxying an HTTP/2 upstream to an HTTP/1 client" do
 		expect(response).to be(:start_with?, "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n")
 		expect(response).to be(:end_with?, "\r\n\r\nHello")
 	end
+	
+	it "does not forward 101 responses without headers" do
+		serve([[":status", "101"]], final: false)
+		
+		response = exchange
+		
+		expect(response).to be(:start_with?, "HTTP/1.1 502 Bad Gateway\r\n")
+		expect(response).not.to be(:include?, "101")
+		expect(response).to be(:end_with?, "\r\n\r\nBad Gateway")
+	end
+	
+	it "does not forward 101 responses with headers" do
+		serve([[":status", "101"], ["upgrade", "websocket"]], final: false)
+		
+		response = exchange
+		
+		expect(response).to be(:start_with?, "HTTP/1.1 502 Bad Gateway\r\n")
+		expect(response).not.to be(:include?, "websocket")
+		expect(response).to be(:end_with?, "\r\n\r\nBad Gateway")
+	end
 end

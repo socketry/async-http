@@ -61,6 +61,20 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		super
 	end
 	
+	it "is valid once the response headers are received" do
+		serve do |server, stream|
+			stream.send_headers([[":status", "204"]], ::Protocol::HTTP2::END_STREAM)
+		end
+		
+		response = client.get("/")
+		
+		expect(response).to be(:valid?)
+		expect(response.status).to be == 204
+		expect(response.body).to be_nil
+	ensure
+		response&.close
+	end
+	
 	# Accept a single connection and yield the stream of every request to the block.
 	def serve_each(&block)
 		@server_task = Async(transient: true) do

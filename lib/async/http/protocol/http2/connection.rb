@@ -138,8 +138,6 @@ module Async
 						end
 					end
 					
-					attr :promises
-					
 					# @returns [Protocol::HTTP::Peer] The peer information for this connection.
 					def peer
 						@peer ||= ::Protocol::HTTP::Peer.for(@stream.io)

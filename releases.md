@@ -1,6 +1,6 @@
 # Releases
 
-## Unreleased
+## v0.106.0
 
   - `Async::HTTP::Protocol::HTTPS` now negotiates using the handlers it was constructed with (or registered via `#add`), instead of always using `Async::HTTP::Protocol::HTTPS::HANDLERS`, and merges the per-protocol options given to `#initialize` and `#add` with those given to `#client` and `#server`. Peers which don't negotiate a protocol with ALPN still use `HANDLERS[nil]` (HTTP/1.1) when the handlers have no `nil` entry. **Breaking change:** `HANDLERS` is now frozen; use `HTTPS.new(handlers)` or `#add` to customise the handlers. `#add` copies frozen handlers (including `HANDLERS`, and so `HTTPS.default`) rather than modifying them, and custom handlers no longer fall back to `HANDLERS` for other negotiated protocols.
   - `Async::HTTP::Protocol::HTTP1::Server#next_request` no longer waits for the previous request/response cycle to complete. `#each` only reads the next request once the request body has been consumed or closed, at which point the connection is idle or closed, so the wait was never used (and only worked for the first request). Calling `#next_request` before the cycle is complete raises `Protocol::HTTP1::ProtocolError`.

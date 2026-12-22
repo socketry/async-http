@@ -2,6 +2,7 @@
 
 # Released under the MIT License.
 # Copyright, 2020-2026, by Samuel Williams.
+# Copyright, 2026, by Tavian Barnes.
 
 require "protocol/http/body/stream"
 

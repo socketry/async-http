@@ -18,7 +18,6 @@ Copyright, 2022, by Ian Ker-Seymer.
 Copyright, 2022, by Marco Concetto Rudilosso.  
 Copyright, 2022, by Tim Meusel.  
 Copyright, 2023-2024, by Thomas Morgan.  
-Copyright, 2023, by dependabot[bot].  
 Copyright, 2023, by Josh Huber.  
 Copyright, 2024, by Anton Zhuravsky.  
 Copyright, 2024, by Hal Brodigan.  
@@ -26,6 +25,7 @@ Copyright, 2025, by Jean Boussier.
 Copyright, 2025, by Yuuji Yaginuma.  
 Copyright, 2025, by William T. Nelson.  
 Copyright, 2026, by Jun Jiang.  
+Copyright, 2026, by Tavian Barnes.  
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

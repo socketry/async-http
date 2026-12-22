@@ -5,7 +5,6 @@
 # Copyright, 2018, by Janko Marohnić.
 
 # ENV["CONSOLE_LEVEL"] ||= "fatal"
-
 require "covered/sus"
 include Covered::Sus
 

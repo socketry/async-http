@@ -25,6 +25,7 @@ module Async
 				
 				CONTENT_LENGTH = "content-length".freeze
 				CONNECTION = "connection".freeze
+				TE = "te".freeze
 				TRAILER = "trailer".freeze
 				
 				# Provides shared connection behaviour for HTTP/2 client and server connections.

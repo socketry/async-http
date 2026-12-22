@@ -41,6 +41,9 @@ module Async
 					
 					attr :input
 					
+					# Connection-specific fields, which must not be sent in HTTP/2 (RFC 9113 Section 8.2.2).
+					CONNECTION_SPECIFIC_FIELDS = Set["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade"].freeze
+					
 					# Add a header to the stream, validating against HTTP/2 constraints.
 					# @parameter key [String] The header name.
 					# @parameter value [String] The header value.
@@ -54,6 +57,32 @@ module Async
 						else
 							@headers.add(key, value, trailer: trailer)
 						end
+					end
+					
+					# Convert field names to lowercase, and remove connection-specific fields, before sending a header block, e.g. when proxying an HTTP/1 message to an HTTP/2 peer (RFC 9113 Section 8.2.2).
+					#
+					# SECURITY: Fields listed in the `connection` field are deliberately not removed here. The list is controlled by the remote peer, and by this point a proxy may have added its own fields, so `connection: x-forwarded-for` would remove a field the proxy relies on. Proxies must remove the listed fields when they receive the message, before adding their own.
+					#
+					# @parameter headers [Array | Protocol::HTTP::Headers::Merged] The header fields to send.
+					# @parameter flags [Integer] The frame flags.
+					private def write_headers(headers, flags = 0)
+						fields = []
+						
+						headers.each do |name, value|
+							# Field names must be lowercase in HTTP/2 (RFC 9113 Section 8.2.1), but trailers can have the names given by an HTTP/1 peer:
+							name = name.to_s.downcase
+							
+							fields << [name, value] unless connection_specific_field?(name, value)
+						end
+						
+						super(fields, flags)
+					end
+					
+					# @parameter name [String] The field name.
+					# @parameter value [String] The field value.
+					# @returns [Boolean] Whether the field must not be sent in HTTP/2. The only value permitted for `te` is `trailers`.
+					private def connection_specific_field?(name, value)
+						CONNECTION_SPECIFIC_FIELDS.include?(name) or (name == TE and !value.to_s.strip.casecmp?("trailers"))
 					end
 					
 					# Process trailing headers received after the body.

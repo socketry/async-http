@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Remove connection-specific fields (`connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade`, and `te` other than `trailers`) when sending HTTP/2 header blocks, as required when proxying HTTP/1 requests or responses to HTTP/2 (RFC 9113 Section 8.2.2). Previously they were forwarded, and a strict HTTP/2 peer rejects the request or response. Trailer names are now converted to lowercase, so an HTTP/1 message with a trailer such as `ETag` can be proxied to HTTP/2.
+
 ## v0.106.0
 
   - `Async::HTTP::Protocol::HTTPS` now negotiates using the handlers it was constructed with (or registered via `#add`), instead of always using `Async::HTTP::Protocol::HTTPS::HANDLERS`, and merges the per-protocol options given to `#initialize` and `#add` with those given to `#client` and `#server`. Peers which don't negotiate a protocol with ALPN still use `HANDLERS[nil]` (HTTP/1.1) when the handlers have no `nil` entry. **Breaking change:** `HANDLERS` is now frozen; use `HTTPS.new(handlers)` or `#add` to customise the handlers. `#add` copies frozen handlers (including `HANDLERS`, and so `HTTPS.default`) rather than modifying them, and custom handlers no longer fall back to `HANDLERS` for other negotiated protocols.

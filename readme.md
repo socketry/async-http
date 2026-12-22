@@ -20,6 +20,23 @@ Please see the [project documentation](https://socketry.github.io/async-http/) f
 
 Please see the [project releases](https://socketry.github.io/async-http/releases/index) for all releases.
 
+### v0.106.0
+
+  - `Async::HTTP::Protocol::HTTPS` now negotiates using the handlers it was constructed with (or registered via `#add`), instead of always using `Async::HTTP::Protocol::HTTPS::HANDLERS`, and merges the per-protocol options given to `#initialize` and `#add` with those given to `#client` and `#server`. Peers which don't negotiate a protocol with ALPN still use `HANDLERS[nil]` (HTTP/1.1) when the handlers have no `nil` entry. **Breaking change:** `HANDLERS` is now frozen; use `HTTPS.new(handlers)` or `#add` to customise the handlers. `#add` copies frozen handlers (including `HANDLERS`, and so `HTTPS.default`) rather than modifying them, and custom handlers no longer fall back to `HANDLERS` for other negotiated protocols.
+  - `Async::HTTP::Protocol::HTTP1::Server#next_request` no longer waits for the previous request/response cycle to complete. `#each` only reads the next request once the request body has been consumed or closed, at which point the connection is idle or closed, so the wait was never used (and only worked for the first request). Calling `#next_request` before the cycle is complete raises `Protocol::HTTP1::ProtocolError`.
+  - Fix `Async::HTTP::Proxy.endpoint`, which always failed with `NoMethodError`.
+  - Require `protocol-http2` v0.29, which decodes and discards `HEADERS` received for a locally-initiated stream which was already reset, rather than failing the connection. This keeps HTTP/2 client connections usable when a server keeps sending on a stream which the client reset, e.g. after a malformed response.
+  - **Breaking change:** Remove the remaining HTTP/2 server push code: `Async::HTTP::Protocol::HTTP2::Response#build_request` and `Async::HTTP::Protocol::HTTP2::Connection#promises` (which always returned `nil`). Server push support was removed in v0.54.0; the client disables push and rejects `PUSH_PROMISE` frames. As this removes public API, the next release should be a minor version bump.
+  - Treat an HTTP/2 interim (1xx) response which ends the stream as malformed, as it must be followed by a final response (RFC 9113 §8.1): the stream is reset with `PROTOCOL_ERROR` and the request fails with `Protocol::HTTP2::StreamError`, rather than a retryable `EOFError`.
+  - Treat an HTTP/2 `HEADERS` frame without `END_STREAM` received after the initial request or final response headers as malformed (RFC 9113 §8.1.1): the header block is decoded (to keep the HPACK state synchronized) and discarded, the stream is reset with `PROTOCOL_ERROR`, and reading the request or response body fails with `Protocol::HTTP2::StreamError`. Previously, such a frame replaced the headers (and, on the client, the status) of the request or response which had already been handed to the application, and then failed with `ArgumentError`, closing the connection without `GOAWAY`.
+  - Treat a `101 Switching Protocols` response received over HTTP/2 as malformed, as HTTP/2 does not support it (RFC 9113 §8.6): the stream is reset with `PROTOCOL_ERROR` and the request fails with `Protocol::HTTP2::StreamError`. Previously it was handled as an interim response, which a proxy could forward to an HTTP/1 client, desynchronizing that connection.
+  - Interim (1xx) responses without headers, e.g. `request.send_interim_response(100, nil)`, can now be sent over HTTP/1 and HTTP/2. Previously the server failed with `NoMethodError`, and over HTTP/2 the stream was reset, failing the request. This also affects interim responses received from an HTTP/2 upstream without headers and forwarded by a proxy.
+  - Treat HTTP/2 responses which do not start with a valid `:status` pseudo-header (exactly three digits, `100` to `599`) as malformed: the stream is reset with `PROTOCOL_ERROR` and the request fails with `Protocol::HTTP2::StreamError`, without affecting other streams on the connection. Treat `PUSH_PROMISE` frames as connection errors (`Protocol::HTTP2::ProtocolError`, sending `GOAWAY` with `PROTOCOL_ERROR`). Previously these failed with `NameError`, `NoMethodError` or `ArgumentError`, tearing down the connection without sending `GOAWAY`, and status values such as `"0x64"` or `"2_00"` were accepted.
+  - Require `protocol-http1` v0.43, which accepts interim responses without headers, and doesn't send interim responses to HTTP/1.0 clients (RFC 9110 Section 15.2).
+  - Ignore the `upgrade` header in HTTP/1.0 requests, so `request.protocol` is `nil` and the application responds normally instead of with `101 Switching Protocols` (RFC 9110 Sections 7.8 and 15.2). Since protocol-http1 v0.42, such requests have no upgrade body, so accepting the upgrade left the connection half-upgraded: a proxy received no data from the client after the `101`.
+  - Require `protocol-http1` v0.42, which rejects ambiguous HTTP/1 framing (a request whose transfer coding is not exactly `chunked`, or `transfer-encoding` in HTTP/1.0), strips trailing whitespace from header and trailer values, limits line length, head size and field count, and responds `400 Bad Request` to an overlong line.
+  - Require `io-stream` v0.15, which never returns more than `limit` bytes from `gets`, and raises TLS errors when reading rather than treating them as the end of the stream.
+
 ### v0.105.0
 
   - Respond with `400 Bad Request` for any `Protocol::HTTP::BadRequest` raised while parsing HTTP/1 or HTTP/2 requests, include the exception class name without reflecting request data, and avoid reporting them as unhandled server errors.
@@ -56,10 +73,6 @@ Please see the [project releases](https://socketry.github.io/async-http/releases
 ### v0.97.0
 
   - Exposed all supported protocol names from the plaintext HTTP protocol negotiator.
-
-### v0.96.0
-
-  - Made `metrics` and `traces` optional runtime dependencies. Applications that use the providers should depend on the corresponding gem and require the provider explicitly.
 
 ## See Also
 

@@ -26,6 +26,9 @@ describe "proxying an HTTP/2 upstream to an HTTP/1 client" do
 		upstream = self.upstream
 		
 		Protocol::HTTP::Middleware.for do |request|
+			# A proxy must remove connection-specific fields before forwarding a request (RFC 9110 Section 7.6.1), and HTTP/2 peers reject them (RFC 9113 Section 8.2.2):
+			request.headers.delete("connection")
+			
 			# Interim responses received from the upstream are forwarded to the client using the request's interim response callback:
 			upstream.call(request)
 		rescue Protocol::HTTP2::StreamError

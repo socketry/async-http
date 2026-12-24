@@ -179,7 +179,8 @@ module Async
 						else
 							# Write trailer?
 							if trailer&.any?
-								send_headers(trailer, ::Protocol::HTTP2::END_STREAM)
+								# Field names must be lowercase in HTTP/2 (RFC 9113 Section 8.2.1). The headers are sent using `Headers::Merged` which converts the names, so do the same for the trailer:
+								send_headers(::Protocol::HTTP::Headers::Merged.new(trailer), ::Protocol::HTTP2::END_STREAM)
 							else
 								send_data(nil, ::Protocol::HTTP2::END_STREAM)
 							end

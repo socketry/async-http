@@ -86,11 +86,13 @@ module Async
 					rescue ::Protocol::HTTP::InvalidTrailerError => error
 						Console.warn(self, error)
 						
-						send_reset_stream(::Protocol::HTTP2::Error::PROTOCOL_ERROR)
+						# Fail the body, so that it isn't mistaken for a complete one:
+						reset_stream_with_protocol_error(error.message)
 					rescue ::Protocol::HTTP2::HeaderError => error
 						Console.debug(self, "Error while processing headers!", error)
 						
-						send_reset_stream(error.code)
+						# Fail the pending response or body with the error, rather than leaving the caller with a retryable `EOFError`:
+						reset_stream(error)
 					end
 					
 					# @returns [Input | Nil] The input body for this stream, if available.

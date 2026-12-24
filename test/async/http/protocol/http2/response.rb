@@ -253,9 +253,10 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 				stream.send_headers(headers, ::Protocol::HTTP2::END_STREAM)
 			end
 			
+			# The request fails with the header error, which is not retried, rather than an `EOFError`, which is:
 			expect do
 				client.get("/")
-			end.to raise_exception(EOFError, message: be =~ /Stream closed before response headers were received/)
+			end.to raise_exception(::Protocol::HTTP2::HeaderError)
 			
 			client.close
 			@server_task.wait
@@ -275,6 +276,24 @@ describe Async::HTTP::Protocol::HTTP2::Response do
 		
 		it "rejects upper-case header names" do
 			expect_stream_reset([[":status", "200"], ["Content-Type", "text/plain"]])
+		end
+		
+		it "fails the body if the trailers are invalid" do
+			serve do |server, stream|
+				stream.send_headers([[":status", "200"]])
+				stream.send_data("Hello")
+				stream.send_headers([["X-Invalid", "value"]], ::Protocol::HTTP2::END_STREAM)
+			end
+			
+			response = client.get("/")
+			expect(response.status).to be == 200
+			
+			# The body must not look complete:
+			expect do
+				response.read
+			end.to raise_exception(::Protocol::HTTP2::HeaderError)
+		ensure
+			response&.close
 		end
 	end
 	

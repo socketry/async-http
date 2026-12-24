@@ -33,4 +33,40 @@ describe Async::HTTP::Protocol::HTTP2 do
 			end.to raise_exception(Protocol::HTTP2::StreamError)
 		end
 	end
+	
+	with "an application reading a request with invalid trailers" do
+		let(:results) {Thread::Queue.new}
+		
+		let(:app) do
+			results = self.results
+			
+			Protocol::HTTP::Middleware.for do |request|
+				begin
+					request.read
+					results << :complete
+				rescue => error
+					results << error.class
+				end
+				
+				Protocol::HTTP::Response[200, [], ["OK"]]
+			end
+		end
+		
+		it "fails the request body rather than ending it as if complete" do
+			headers = ::Protocol::HTTP::Headers.new([["host", "example.com"]], 0)
+			
+			# The application reads the whole body before responding, so write it before sending the request:
+			body = Async::HTTP::Body::Writable.new
+			body.write("Hello world!")
+			body.close_write
+			
+			begin
+				client.post("/", headers, body).read
+			rescue Protocol::HTTP2::StreamError
+				# The stream was reset.
+			end
+			
+			expect(results.pop).to be == Protocol::HTTP2::StreamError
+		end
+	end
 end

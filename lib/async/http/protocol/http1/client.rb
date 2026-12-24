@@ -81,7 +81,8 @@ module Async
 						end
 						
 						return Response.read(self, request)
-					rescue => error
+					rescue Async::Cancel, StandardError => error
+						# `Async::Cancel` is an Exception, not a StandardError, so a cancelled request would otherwise leave this connection open. The pool would then treat it as reusable while the body writer kept sending.
 						self.close(error)
 						raise
 					end

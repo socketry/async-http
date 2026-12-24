@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Convert HTTP/2 trailer field names to lowercase when sending them, as is already done for headers (RFC 9113 §8.2.1). Previously, a trailer with a mixed-case name, e.g. `ETag` forwarded from an HTTP/1 peer, was sent as given, and the HTTP/2 peer rejected it.
+
 ## v0.106.0
 
   - `Async::HTTP::Protocol::HTTPS` now negotiates using the handlers it was constructed with (or registered via `#add`), instead of always using `Async::HTTP::Protocol::HTTPS::HANDLERS`, and merges the per-protocol options given to `#initialize` and `#add` with those given to `#client` and `#server`. Peers which don't negotiate a protocol with ALPN still use `HANDLERS[nil]` (HTTP/1.1) when the handlers have no `nil` entry. **Breaking change:** `HANDLERS` is now frozen; use `HTTPS.new(handlers)` or `#add` to customise the handlers. `#add` copies frozen handlers (including `HANDLERS`, and so `HTTPS.default`) rather than modifying them, and custom handlers no longer fall back to `HANDLERS` for other negotiated protocols.

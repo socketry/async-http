@@ -1,6 +1,6 @@
 # Releases
 
-## Unreleased
+## v0.107.0
 
   - Convert HTTP/2 trailer field names to lowercase when sending them, as is already done for headers (RFC 9113 §8.2.1). Previously, a trailer with a mixed-case name, e.g. `ETag` forwarded from an HTTP/1 peer, was sent as given, and the HTTP/2 peer rejected it.
   - Fail the pending response or body with the error when an HTTP/2 header block or trailer is rejected. Previously a rejected response raised a retryable `EOFError`, so the request could be sent again, and a body followed by rejected trailers ended as if it were complete.

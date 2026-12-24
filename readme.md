@@ -20,6 +20,11 @@ Please see the [project documentation](https://socketry.github.io/async-http/) f
 
 Please see the [project releases](https://socketry.github.io/async-http/releases/index) for all releases.
 
+### v0.107.0
+
+  - Convert HTTP/2 trailer field names to lowercase when sending them, as is already done for headers (RFC 9113 §8.2.1). Previously, a trailer with a mixed-case name, e.g. `ETag` forwarded from an HTTP/1 peer, was sent as given, and the HTTP/2 peer rejected it.
+  - Fail the pending response or body with the error when an HTTP/2 header block or trailer is rejected. Previously a rejected response raised a retryable `EOFError`, so the request could be sent again, and a body followed by rejected trailers ended as if it were complete.
+
 ### v0.106.0
 
   - `Async::HTTP::Protocol::HTTPS` now negotiates using the handlers it was constructed with (or registered via `#add`), instead of always using `Async::HTTP::Protocol::HTTPS::HANDLERS`, and merges the per-protocol options given to `#initialize` and `#add` with those given to `#client` and `#server`. Peers which don't negotiate a protocol with ALPN still use `HANDLERS[nil]` (HTTP/1.1) when the handlers have no `nil` entry. **Breaking change:** `HANDLERS` is now frozen; use `HTTPS.new(handlers)` or `#add` to customise the handlers. `#add` copies frozen handlers (including `HANDLERS`, and so `HTTPS.default`) rather than modifying them, and custom handlers no longer fall back to `HANDLERS` for other negotiated protocols.
@@ -69,10 +74,6 @@ Please see the [project releases](https://socketry.github.io/async-http/releases
 ### v0.98.0
 
   - Rewind request bodies before retrying requests.
-
-### v0.97.0
-
-  - Exposed all supported protocol names from the plaintext HTTP protocol negotiator.
 
 ## See Also
 

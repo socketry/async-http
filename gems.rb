@@ -16,6 +16,10 @@ gemspec
 
 # gem "protocol-http", path: "../protocol-http"
 # gem "protocol-http1", path: "../protocol-http1"
+
+# Temporary, until a release of protocol-http1 includes `Protocol::HTTP1::Connection#write_error` (drop this commit before merging):
+gem "protocol-http1", git: "https://github.com/socketry/protocol-http1", branch: "early-response"
+
 # gem "protocol-http2", path: "../protocol-http2"
 # gem "protocol-hpack", path: "../protocol-hpack"
 

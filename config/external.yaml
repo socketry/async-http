@@ -1,15 +1,27 @@
 falcon:
   url: https://github.com/socketry/falcon.git
   command: bundle exec bake test
+  # Temporary, until a release of protocol-http1 includes `Protocol::HTTP1::Connection#write_error`:
+  extra:
+    - 'gem "protocol-http1", git: "https://github.com/socketry/protocol-http1", branch: "early-response"'
 async-rest:
   url: https://github.com/socketry/async-rest.git
   command: bundle exec sus
+  # Temporary, until a release of protocol-http1 includes `Protocol::HTTP1::Connection#write_error`:
+  extra:
+    - 'gem "protocol-http1", git: "https://github.com/socketry/protocol-http1", branch: "early-response"'
 async-websocket:
   url: https://github.com/socketry/async-websocket.git
   command: bundle exec sus
+  # Temporary, until a release of protocol-http1 includes `Protocol::HTTP1::Connection#write_error`:
+  extra:
+    - 'gem "protocol-http1", git: "https://github.com/socketry/protocol-http1", branch: "early-response"'
 async-http-faraday:
   url: https://github.com/socketry/async-http-faraday.git
   command: bundle exec bake test
+  # Temporary, until a release of protocol-http1 includes `Protocol::HTTP1::Connection#write_error`:
+  extra:
+    - 'gem "protocol-http1", git: "https://github.com/socketry/protocol-http1", branch: "early-response"'
 # async-http-cache:
 #   url: https://github.com/socketry/async-http-cache.git
 #   command: bundle exec rspec

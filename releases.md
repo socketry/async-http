@@ -1,5 +1,13 @@
 # Releases
 
+## Unreleased
+
+  - If writing an HTTP/1 request body fails because the server responded and closed the connection, e.g. with `413 Content Too Large`, the response is returned. Previously, the connection was closed while the response was being read, so `IOError` (closed stream) was raised and the response was lost. If no response can be read because the connection was closed, the error which caused writing to fail is raised; otherwise, e.g. if the response is invalid, or writing had not failed yet, the error reading the response is raised. If the request body itself fails, its error is raised, rather than `IOError`. A connection whose output failed is never reused. Over TLS, the response is only returned if OpenSSL can still read it after writing failed, which depends on how the server closes the connection.
+  - Stop sending an HTTP/1 request body once a response with a status of 300 or more says that the connection won't persist, i.e. `connection: close`, or HTTP/1.0 without keep-alive (RFC 9112 Section 9.5). A successful response which says the same doesn't stop the body, as the server might still read it.
+  - Close an HTTP/1 request body which was not completely sent with `Async::HTTP::Protocol::HTTP1::Client::IncompleteBodyError`, whose cause is the error which caused writing to fail, if any. A rewindable body which can't replay the part that wasn't sent, e.g. `Protocol::HTTP::Body::Writable`, then fails with this error when it's sent again on a retry or a redirect, rather than sending part of the body as if it were all of it. In particular, following a `307` or `308` redirect which says that the connection won't persist now fails for such a body, as the rest of it was not sent to the first server. A buffered body is sent again in full.
+  - Yield to other tasks after each MiB of an HTTP/1 request body, so that a response which arrives during an upload is read even if writing never has to wait. Such a response may then be returned before the upload has finished, in which case a persistent connection is only reused once the upload has finished, so the next request may open a new connection.
+  - Require a version of `protocol-http1` with `Protocol::HTTP1::Connection#write_error`, which tells a failure to write to the connection apart from a failure of the request body.
+
 ## v0.107.0
 
   - Convert HTTP/2 trailer field names to lowercase when sending them, as is already done for headers (RFC 9113 §8.2.1). Previously, a trailer with a mixed-case name, e.g. `ETag` forwarded from an HTTP/1 peer, was sent as given, and the HTTP/2 peer rejected it.

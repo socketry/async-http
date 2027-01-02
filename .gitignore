@@ -1,6 +1,7 @@
 /agents.md
 /.context
 /.bundle
+/vendor/bundle
 /pkg
 /gems.locked
 /.covered.db
